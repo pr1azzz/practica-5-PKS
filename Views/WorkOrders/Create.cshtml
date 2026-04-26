@@ -1,0 +1,133 @@
+@model ProductionManager.Models.WorkOrder
+
+@{
+    ViewData["Title"] = "Создание заказа";
+    var products = ViewBag.Products as List<ProductionManager.Models.Product>;
+    var lines = ViewBag.Lines as List<ProductionManager.Models.ProductionLine>;
+}
+
+<h1>➕ Создание производственного заказа</h1>
+
+@if (lines == null || !lines.Any())
+{
+    <div class="alert alert-warning">
+        ⚠️ В системе нет активных производственных линий. 
+        <a href="/ProductionLines">Перейдите в управление линиями</a> и активируйте хотя бы одну линию.
+    </div>
+}
+
+<form asp-action="Create" method="post" id="orderForm">
+    @Html.AntiForgeryToken()
+    
+    <div class="row">
+        <div class="col-md-6">
+            <div class="mb-3">
+                <label asp-for="ProductId" class="form-label">Выберите продукт *</label>
+                <select asp-for="ProductId" class="form-select" id="productSelect" required>
+                    <option value="">-- Выберите продукт --</option>
+                    @if (products != null)
+                    {
+                        @foreach (var p in products)
+                        {
+                            <option value="@p.Id" data-time="@p.ProductionTimePerUnit">
+                                @p.Name - @p.ProductionTimePerUnit мин/шт
+                            </option>
+                        }
+                    }
+                </select>
+                <span asp-validation-for="ProductId" class="text-danger"></span>
+            </div>
+            
+            <div class="mb-3">
+                <label asp-for="Quantity" class="form-label">Количество *</label>
+                <input asp-for="Quantity" class="form-control" id="quantityInput" type="number" min="1" value="1" required />
+                <span asp-validation-for="Quantity" class="text-danger"></span>
+            </div>
+            
+            <div class="mb-3">
+                <label asp-for="ProductionLineId" class="form-label">Производственная линия</label>
+                <select asp-for="ProductionLineId" class="form-select" id="lineSelect">
+                    <option value="">-- Не выбрано --</option>
+                    @if (lines != null)
+                    {
+                        @foreach (var l in lines)
+                        {
+                            <option value="@l.Id" data-efficiency="@l.EfficiencyFactor">
+                                @l.Name (эфф. @l.EfficiencyFactor)
+                            </option>
+                        }
+                    }
+                </select>
+                <span asp-validation-for="ProductionLineId" class="text-danger"></span>
+            </div>
+            
+            <div class="alert alert-info mt-3" id="calculationBlock" style="display:none;">
+                <h5>📊 Авторасчёт</h5>
+                <p>⏱️ Время на единицу: <strong id="timePerUnit">-</strong> мин</p>
+                <p>⚙️ Общее время: <strong id="effectiveTime">-</strong> мин</p>
+                <p>📅 Плановая дата завершения: <strong id="endDate">-</strong></p>
+                <div id="materialWarning" class="alert alert-warning mt-2" style="display:none;">
+                    ⚠️ <span id="materialWarningText"></span>
+                </div>
+            </div>
+            
+            <div class="mt-3">
+                <button type="submit" class="btn btn-primary" id="submitBtn">💾 Создать заказ</button>
+                <a asp-action="Index" class="btn btn-secondary">Отмена</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script>
+        $(document).ready(function() {
+            $('#productSelect, #quantityInput, #lineSelect').on('change keyup', function() {
+                calculate();
+            });
+        });
+        
+        function calculate() {
+            const productId = $('#productSelect').val();
+            const quantity = $('#quantityInput').val();
+            const lineId = $('#lineSelect').val();
+            
+            if (!productId || !quantity || quantity < 1) {
+                $('#calculationBlock').hide();
+                return;
+            }
+            
+            $.ajax({
+                url: '/WorkOrders/GetProductData',
+                type: 'GET',
+                data: {
+                    productId: productId,
+                    quantity: quantity,
+                    lineId: lineId || null
+                },
+                success: function(data) {
+                    $('#calculationBlock').show();
+                    $('#timePerUnit').text(data.productionTime);
+                    $('#effectiveTime').text(data.totalMinutes);
+                    $('#endDate').text(data.estimatedEndDate);
+                    
+                    if (data.hasEnoughMaterials) {
+                        $('#materialWarning').hide();
+                        $('#submitBtn').prop('disabled', false);
+                    } else {
+                        $('#materialWarningText').html(data.materialIssues.join('<br/>'));
+                        $('#materialWarning').show();
+                        $('#submitBtn').prop('disabled', true);
+                    }
+                },
+                error: function(xhr, status, error) {
+                    console.log('Ошибка: ' + error);
+                    $('#calculationBlock').hide();
+                }
+            });
+        }
+    </script>
+}

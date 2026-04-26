@@ -1,0 +1,85 @@
+﻿@{
+    ViewData["Title"] = "Панель управления производством";
+}
+
+<div class="text-center">
+    <h1 class="display-4">🏭 Система управления производством</h1>
+    <p class="lead">Добро пожаловать в интерактивную систему управления производственными процессами</p>
+</div>
+
+<div class="row mt-5">
+    <div class="col-md-3 mb-4">
+        <div class="card text-center">
+            <div class="card-body">
+                <h5 class="card-title">📦 Материалы</h5>
+                <p class="card-text">Управление складскими запасами и материалами</p>
+                <a href="/Materials" class="btn btn-primary">Перейти</a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-4">
+        <div class="card text-center">
+            <div class="card-body">
+                <h5 class="card-title">📱 Продукты</h5>
+                <p class="card-text">Управление номенклатурой продукции</p>
+                <a href="/Products" class="btn btn-primary">Перейти</a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-4">
+        <div class="card text-center">
+            <div class="card-body">
+                <h5 class="card-title">⚙️ Линии</h5>
+                <p class="card-text">Управление производственными линиями</p>
+                <a href="/ProductionLines" class="btn btn-primary">Перейти</a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-4">
+        <div class="card text-center">
+            <div class="card-body">
+                <h5 class="card-title">📋 Заказы</h5>
+                <p class="card-text">Управление производственными заказами</p>
+                <a href="/WorkOrders" class="btn btn-primary">Перейти</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-info text-white">
+                📊 Статистика
+            </div>
+            <div class="card-body">
+                <p>Система готова к работе</p>
+                <ul>
+                    <li>Управление материалами и пополнение запасов</li>
+                    <li>Создание и отслеживание производственных заказов</li>
+                    <li>Контроль производственных линий</li>
+                    <li>Автоматический расчёт сроков производства</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                🚀 Быстрый старт
+            </div>
+            <div class="card-body">
+                <ol>
+                    <li>Проверьте наличие <a href="/Materials">материалов</a> на складе</li>
+                    <li>Создайте новый <a href="/WorkOrders/Create">производственный заказ</a></li>
+                    <li>Запустите заказ на <a href="/ProductionLines">производственной линии</a></li>
+                    <li>Отслеживайте <a href="/WorkOrders">прогресс выполнения</a></li>
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>

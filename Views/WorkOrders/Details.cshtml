@@ -1,0 +1,108 @@
+@model ProductionManager.Models.WorkOrder
+
+@{
+    ViewData["Title"] = $"Заказ №{Model.Id}";
+}
+
+<h1>📋 Детали заказа №@Model.Id</h1>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">Информация о заказе</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-bordered">
+                    <tr>
+                        <th>Номер заказа</th>
+                        <td>@Model.Id</td>
+                    </tr>
+                    <tr>
+                        <th>Продукт</th>
+                        <td>@Model.Product?.Name</td>
+                    </tr>
+                    <tr>
+                        <th>Количество</th>
+                        <td>@Model.Quantity шт</td>
+                    </tr>
+                    <tr>
+                        <th>Статус</th>
+                        <td>
+                            @if (Model.Status == "Pending")
+                            {
+                                <span class="badge bg-warning">⏳ В ожидании</span>
+                            }
+                            else if (Model.Status == "InProgress")
+                            {
+                                <span class="badge bg-info">⚙️ В работе</span>
+                            }
+                            else if (Model.Status == "Completed")
+                            {
+                                <span class="badge bg-success">✅ Завершён</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger">❌ Отменён</span>
+                            }
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>Прогресс</th>
+                        <td>
+                            <div class="progress" style="height: 20px;">
+                                <div class="progress-bar" role="progressbar" style="width: @Model.ProgressPercent%;">
+                                    @Model.ProgressPercent%
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>Производственная линия</th>
+                        <td>@(Model.ProductionLine?.Name ?? "Не назначена")</td>
+                    </tr>
+                    <tr>
+                        <th>Дата начала</th>
+                        <td>@Model.StartDate.ToString("dd.MM.yyyy HH:mm")</td>
+                    </tr>
+                    <tr>
+                        <th>Плановая дата завершения</th>
+                        <td>@Model.EstimatedEndDate.ToString("dd.MM.yyyy HH:mm")</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    @if (Model.Product?.ProductMaterials != null && Model.Product.ProductMaterials.Any())
+    {
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header bg-secondary text-white">
+                    <h5 class="mb-0">Необходимые материалы</h5>
+                </div>
+                <div class="card-body">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr><th>Материал</th><th>На единицу</th><th>На заказ (@Model.Quantity шт)</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var pm in Model.Product.ProductMaterials)
+                            {
+                                <tr>
+                                    <td>@pm.Material?.Name</td>
+                                    <td>@pm.QuantityNeeded @pm.Material?.UnitOfMeasure</td>
+                                    <td>@(pm.QuantityNeeded * Model.Quantity) @pm.Material?.UnitOfMeasure</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="mt-3">
+    <a asp-action="Index" class="btn btn-secondary">← Назад к списку</a>
+</div>

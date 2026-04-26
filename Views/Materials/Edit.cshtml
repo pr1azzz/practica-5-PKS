@@ -1,0 +1,47 @@
+@model ProductionManager.Models.Material
+
+@{
+    ViewData["Title"] = "Редактирование материала";
+}
+
+<h1>✏️ Редактирование материала</h1>
+
+<form asp-action="Edit" method="post">
+    <input type="hidden" asp-for="Id" />
+    
+    <div class="row">
+        <div class="col-md-6">
+            <div class="mb-3">
+                <label asp-for="Name" class="form-label">Название материала *</label>
+                <input asp-for="Name" class="form-control" required />
+                <span asp-validation-for="Name" class="text-danger"></span>
+            </div>
+            
+            <div class="mb-3">
+                <label asp-for="Quantity" class="form-label">Текущее количество</label>
+                <input asp-for="Quantity" class="form-control" step="0.01" />
+                <span asp-validation-for="Quantity" class="text-danger"></span>
+            </div>
+            
+            <div class="mb-3">
+                <label asp-for="UnitOfMeasure" class="form-label">Единица измерения</label>
+                <select asp-for="UnitOfMeasure" class="form-select">
+                    <option value="шт">шт</option>
+                    <option value="кг">кг</option>
+                    <option value="л">л</option>
+                    <option value="м">м</option>
+                </select>
+                <span asp-validation-for="UnitOfMeasure" class="text-danger"></span>
+            </div>
+            
+            <div class="mb-3">
+                <label asp-for="MinimalStock" class="form-label">Минимальный запас</label>
+                <input asp-for="MinimalStock" class="form-control" step="0.01" />
+                <span asp-validation-for="MinimalStock" class="text-danger"></span>
+            </div>
+            
+            <button type="submit" class="btn btn-primary">💾 Сохранить изменения</button>
+            <a asp-action="Index" class="btn btn-secondary">Отмена</a>
+        </div>
+    </div>
+</form>

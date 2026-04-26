@@ -1,0 +1,78 @@
+@model List<ProductionManager.Models.ProductionLine>
+
+@{
+    ViewData["Title"] = "Производственные линии";
+}
+
+<h1>⚙️ Производственные линии</h1>
+
+<p>
+    <a asp-action="Create" class="btn btn-primary">➕ Добавить линию</a>
+</p>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        @TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        @TempData["Error"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<table class="table table-bordered table-striped">
+    <thead class="table-dark">
+        <tr>
+            <th>Название</th>
+            <th>Статус</th>
+            <th>Эффективность</th>
+            <th>Текущий заказ</th>
+            <th>Действия</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var line in Model)
+        {
+            <tr class="@(line.Status == "Stopped" ? "table-secondary" : "table-success")">
+                <td>@line.Name</td>
+                <td>
+                    @if (line.Status == "Active")
+                    {
+                        <span class="badge bg-success">🟢 Активна</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-danger">🔴 Остановлена</span>
+                    }
+                 </td>
+                <td>
+                    <form asp-action="UpdateEfficiency" method="post" style="display:inline">
+                        <input type="hidden" name="id" value="@line.Id" />
+                        <input type="number" name="factor" step="0.1" min="0.5" max="2.0" value="@line.EfficiencyFactor" style="width:70px" />
+                        <button type="submit" class="btn btn-sm btn-warning">Обновить</button>
+                    </form>
+                 </td>
+                <td>@(line.CurrentWorkOrder?.Product?.Name ?? "Нет заказа")</td>
+                <td>
+                    <form asp-action="ToggleStatus" method="post" style="display:inline">
+                        <input type="hidden" name="id" value="@line.Id" />
+                        <button type="submit" class="btn btn-sm @(line.Status == "Active" ? "btn-danger" : "btn-success")">
+                            @(line.Status == "Active" ? "⏹️ Остановить" : "▶️ Запустить")
+                        </button>
+                    </form>
+                    <a asp-action="Edit" asp-route-id="@line.Id" class="btn btn-sm btn-warning">✏️ Редактировать</a>
+                    <form asp-action="Delete" method="post" style="display:inline" onsubmit="return confirm('Удалить линию? Убедитесь, что на ней нет активных заказов.')">
+                        <input type="hidden" name="id" value="@line.Id" />
+                        <button type="submit" class="btn btn-sm btn-danger">🗑️ Удалить</button>
+                    </form>
+                 </td>
+             </tr>
+        }
+    </tbody>
+</table>

@@ -1,0 +1,358 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using ProductionManager.Data;
+using ProductionManager.Models;
+
+namespace ProductionManager.Controllers
+{
+    public class WorkOrdersController : Controller
+    {
+        private readonly ApplicationDbContext _db;
+        
+        public WorkOrdersController(ApplicationDbContext db)
+        {
+            _db = db;
+        }
+        // GET: Проверка и обновление всех активных заказов
+[HttpGet]
+public async Task<IActionResult> CheckActiveOrders()
+{
+    var activeOrders = await _db.WorkOrders
+        .Where(o => o.Status == "InProgress")
+        .ToListAsync();
+    
+    var now = DateTime.Now;
+    var updated = false;
+    
+    foreach (var order in activeOrders)
+    {
+        if (now >= order.EstimatedEndDate)
+        {
+            order.Status = "Completed";
+            order.ProgressPercent = 100;
+            
+            // Освобождаем линию
+            if (order.ProductionLineId.HasValue)
+            {
+                var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
+                if (line != null && line.CurrentWorkOrderId == order.Id)
+                {
+                    line.CurrentWorkOrderId = null;
+                }
+            }
+            updated = true;
+        }
+        else
+        {
+            // Рассчитываем прогресс на основе времени
+            var totalDuration = (order.EstimatedEndDate - order.StartDate).TotalMinutes;
+            var elapsed = (now - order.StartDate).TotalMinutes;
+            
+            if (totalDuration > 0)
+            {
+                var calculatedProgress = (int)((elapsed / totalDuration) * 100);
+                calculatedProgress = Math.Clamp(calculatedProgress, 0, 99);
+                
+                if (calculatedProgress > order.ProgressPercent)
+                {
+                    order.ProgressPercent = calculatedProgress;
+                    updated = true;
+                }
+            }
+        }
+    }
+    
+    if (updated)
+    {
+        await _db.SaveChangesAsync();
+    }
+    
+    return Json(new { updated = updated, count = activeOrders.Count });
+}
+        // GET: Список заказов
+        public async Task<IActionResult> Index(string status)
+        {
+            var orders = await _db.WorkOrders
+                .Include(o => o.Product)
+                .Include(o => o.ProductionLine)
+                .OrderByDescending(o => o.Id)
+                .ToListAsync();
+            
+            if (!string.IsNullOrEmpty(status) && status != "all")
+            {
+                orders = orders.Where(o => o.Status == status).ToList();
+            }
+            
+            ViewBag.CurrentStatus = status;
+            return View(orders);
+        }
+        
+        // GET: Создание заказа
+        public async Task<IActionResult> Create()
+        {
+            ViewBag.Products = await _db.Products.ToListAsync();
+            ViewBag.Lines = await _db.ProductionLines
+                .Where(l => l.Status == "Active")
+                .ToListAsync();
+            
+            return View();
+        }
+        
+        // GET: Получить данные продукта для авторасчёта
+        [HttpGet]
+        public async Task<IActionResult> GetProductData(int productId, int quantity, int? lineId)
+        {
+            var product = await _db.Products.FindAsync(productId);
+            if (product == null)
+            {
+                return Json(new { error = "Продукт не найден" });
+            }
+            
+            // Рассчитываем время
+            int totalMinutes = quantity * product.ProductionTimePerUnit;
+            
+            // Учитываем эффективность линии
+            if (lineId.HasValue)
+            {
+                var line = await _db.ProductionLines.FindAsync(lineId.Value);
+                if (line != null && line.EfficiencyFactor > 0)
+                {
+                    totalMinutes = (int)(totalMinutes / line.EfficiencyFactor);
+                }
+            }
+            
+            DateTime estimatedEndDate = DateTime.Now.AddMinutes(totalMinutes);
+            
+            // Проверяем наличие материалов
+            var materials = await _db.ProductMaterials
+                .Where(pm => pm.ProductId == productId)
+                .Include(pm => pm.Material)
+                .ToListAsync();
+            
+            bool hasEnoughMaterials = true;
+            List<string> materialIssues = new List<string>();
+            
+            foreach (var material in materials)
+            {
+                decimal needed = material.QuantityNeeded * quantity;
+                if (material.Material.Quantity < needed)
+                {
+                    hasEnoughMaterials = false;
+                    materialIssues.Add($"{material.Material.Name}: нужно {needed} {material.Material.UnitOfMeasure}, в наличии {material.Material.Quantity}");
+                }
+            }
+            
+            return Json(new
+            {
+                productionTime = product.ProductionTimePerUnit,
+                totalMinutes = totalMinutes,
+                estimatedEndDate = estimatedEndDate.ToString("dd.MM.yyyy HH:mm"),
+                hasEnoughMaterials = hasEnoughMaterials,
+                materialIssues = materialIssues
+            });
+        }
+        
+        // POST: Создание заказа
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(WorkOrder order)
+        {
+            ModelState.Remove("ProductionLine");
+            ModelState.Remove("Product");
+            
+            if (ModelState.IsValid)
+            {
+                var product = await _db.Products.FindAsync(order.ProductId);
+                if (product == null)
+                {
+                    ModelState.AddModelError("", "Продукт не найден");
+                    await LoadViewBags();
+                    return View(order);
+                }
+                
+                // Рассчитываем сроки (используем локальное время)
+                int totalMinutes = order.Quantity * product.ProductionTimePerUnit;
+                
+                if (order.ProductionLineId.HasValue && order.ProductionLineId.Value > 0)
+                {
+                    var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
+                    if (line != null && line.EfficiencyFactor > 0)
+                    {
+                        totalMinutes = (int)(totalMinutes / line.EfficiencyFactor);
+                    }
+                }
+                
+                order.EstimatedEndDate = DateTime.Now.AddMinutes(totalMinutes);
+                order.StartDate = DateTime.Now;
+                order.Status = "Pending";
+                order.ProgressPercent = 0;
+                
+                // Проверяем наличие материалов
+                var materials = await _db.ProductMaterials
+                    .Where(pm => pm.ProductId == order.ProductId)
+                    .Include(pm => pm.Material)
+                    .ToListAsync();
+                
+                bool hasEnoughMaterials = true;
+                foreach (var material in materials)
+                {
+                    decimal needed = material.QuantityNeeded * order.Quantity;
+                    if (material.Material.Quantity < needed)
+                    {
+                        hasEnoughMaterials = false;
+                        ModelState.AddModelError("", $"Недостаточно материала: {material.Material.Name}");
+                    }
+                }
+                
+                if (!hasEnoughMaterials)
+                {
+                    await LoadViewBags();
+                    return View(order);
+                }
+                
+                _db.WorkOrders.Add(order);
+                await _db.SaveChangesAsync();
+                
+                TempData["Success"] = $"Заказ №{order.Id} успешно создан";
+                return RedirectToAction(nameof(Index));
+            }
+            
+            await LoadViewBags();
+            return View(order);
+        }
+        
+        // POST: Запуск заказа в производство
+        [HttpPost]
+        public async Task<IActionResult> Start(int id)
+        {
+            var order = await _db.WorkOrders
+                .Include(o => o.Product)
+                .ThenInclude(p => p.ProductMaterials)
+                .ThenInclude(pm => pm.Material)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            
+            if (order != null && order.Status == "Pending")
+            {
+                // Проверяем материалы перед запуском
+                bool hasEnoughMaterials = true;
+                foreach (var pm in order.Product!.ProductMaterials)
+                {
+                    decimal needed = pm.QuantityNeeded * order.Quantity;
+                    if (pm.Material.Quantity < needed)
+                    {
+                        hasEnoughMaterials = false;
+                        TempData["Error"] = $"Недостаточно материала: {pm.Material.Name}";
+                        return RedirectToAction(nameof(Index));
+                    }
+                }
+                
+                // Списание материалов
+                foreach (var pm in order.Product.ProductMaterials)
+                {
+                    decimal needed = pm.QuantityNeeded * order.Quantity;
+                    pm.Material.Quantity -= needed;
+                }
+                
+                order.Status = "InProgress";
+                order.StartDate = DateTime.Now;
+                
+                // Назначаем заказ на линию
+                if (order.ProductionLineId.HasValue)
+                {
+                    var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
+                    if (line != null)
+                    {
+                        line.CurrentWorkOrderId = order.Id;
+                    }
+                }
+                
+                await _db.SaveChangesAsync();
+                TempData["Success"] = $"Заказ №{order.Id} запущен в производство";
+            }
+            
+            return RedirectToAction(nameof(Index));
+        }
+        
+        // POST: Отмена заказа
+        [HttpPost]
+        public async Task<IActionResult> Cancel(int id)
+        {
+            var order = await _db.WorkOrders.FindAsync(id);
+            if (order != null && order.Status != "Completed")
+            {
+                if (order.ProductionLineId.HasValue)
+                {
+                    var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
+                    if (line != null && line.CurrentWorkOrderId == order.Id)
+                    {
+                        line.CurrentWorkOrderId = null;
+                    }
+                }
+                
+                order.Status = "Cancelled";
+                await _db.SaveChangesAsync();
+                TempData["Success"] = $"Заказ №{order.Id} отменён";
+            }
+            
+            return RedirectToAction(nameof(Index));
+        }
+        
+        // POST: Обновление прогресса
+        [HttpPost]
+        public async Task<IActionResult> UpdateProgress(int id, int percent)
+        {
+            var order = await _db.WorkOrders.FindAsync(id);
+            if (order != null && order.Status == "InProgress")
+            {
+                order.ProgressPercent = Math.Clamp(percent, 0, 100);
+                
+                if (order.ProgressPercent >= 100)
+                {
+                    order.Status = "Completed";
+                    order.ProgressPercent = 100;
+                    
+                    if (order.ProductionLineId.HasValue)
+                    {
+                        var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
+                        if (line != null && line.CurrentWorkOrderId == order.Id)
+                        {
+                            line.CurrentWorkOrderId = null;
+                        }
+                    }
+                    
+                    TempData["Success"] = $"Заказ №{order.Id} завершён";
+                }
+                
+                await _db.SaveChangesAsync();
+            }
+            
+            return RedirectToAction(nameof(Index));
+        }
+        
+        // GET: Детали заказа
+        public async Task<IActionResult> Details(int id)
+        {
+            var order = await _db.WorkOrders
+                .Include(o => o.Product)
+                .ThenInclude(p => p.ProductMaterials)
+                .ThenInclude(pm => pm.Material)
+                .Include(o => o.ProductionLine)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            
+            if (order == null)
+            {
+                return NotFound();
+            }
+            
+            return View(order);
+        }
+        
+        private async Task LoadViewBags()
+        {
+            ViewBag.Products = await _db.Products.ToListAsync();
+            ViewBag.Lines = await _db.ProductionLines
+                .Where(l => l.Status == "Active")
+                .ToListAsync();
+        }
+    }
+}
