@@ -80,8 +80,7 @@ namespace ProductionManager.Migrations
                     Name = table.Column<string>(type: "text", nullable: false),
                     Status = table.Column<string>(type: "text", nullable: false),
                     EfficiencyFactor = table.Column<float>(type: "real", nullable: false),
-                    CurrentWorkOrderId = table.Column<int>(type: "integer", nullable: true),
-                    CurrentWorkOrderId1 = table.Column<int>(type: "integer", nullable: true)
+                    CurrentWorkOrderId = table.Column<int>(type: "integer", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -97,8 +96,8 @@ namespace ProductionManager.Migrations
                     ProductId = table.Column<int>(type: "integer", nullable: false),
                     ProductionLineId = table.Column<int>(type: "integer", nullable: true),
                     Quantity = table.Column<int>(type: "integer", nullable: false),
-                    StartDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                    EstimatedEndDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    StartDate = table.Column<DateTime>(type: "timestamp without time zone", nullable: false),
+                    EstimatedEndDate = table.Column<DateTime>(type: "timestamp without time zone", nullable: false),
                     Status = table.Column<string>(type: "text", nullable: false),
                     ProgressPercent = table.Column<int>(type: "integer", nullable: false)
                 },
@@ -119,9 +118,9 @@ namespace ProductionManager.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_ProductionLines_CurrentWorkOrderId1",
+                name: "IX_ProductionLines_CurrentWorkOrderId",
                 table: "ProductionLines",
-                column: "CurrentWorkOrderId1");
+                column: "CurrentWorkOrderId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_ProductMaterials_MaterialId",
@@ -139,9 +138,9 @@ namespace ProductionManager.Migrations
                 column: "ProductionLineId");
 
             migrationBuilder.AddForeignKey(
-                name: "FK_ProductionLines_WorkOrders_CurrentWorkOrderId1",
+                name: "FK_ProductionLines_WorkOrders_CurrentWorkOrderId",
                 table: "ProductionLines",
-                column: "CurrentWorkOrderId1",
+                column: "CurrentWorkOrderId",
                 principalTable: "WorkOrders",
                 principalColumn: "Id");
         }
@@ -150,7 +149,7 @@ namespace ProductionManager.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropForeignKey(
-                name: "FK_ProductionLines_WorkOrders_CurrentWorkOrderId1",
+                name: "FK_ProductionLines_WorkOrders_CurrentWorkOrderId",
                 table: "ProductionLines");
 
             migrationBuilder.DropTable(

@@ -25,7 +25,7 @@ namespace ProductionManager.Models
         public DateTime EstimatedEndDate { get; set; }
         
         [Display(Name = "Статус")]
-        public string Status { get; set; } = "Pending";
+        public string Status { get; set; } = "Pending"; // Pending, InProgress, Paused, Completed, Cancelled
         
         [Display(Name = "Прогресс (%)")]
         [Range(0, 100)]

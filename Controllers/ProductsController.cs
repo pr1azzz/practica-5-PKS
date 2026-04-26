@@ -14,18 +14,38 @@ namespace ProductionManager.Controllers
             _db = db;
         }
         
-        // Список продуктов
+        // GET: Список продуктов с фильтром по категории
         public async Task<IActionResult> Index(string category)
         {
-            var products = _db.Products.Include(p => p.ProductMaterials).ThenInclude(pm => pm.Material).AsQueryable();
+            // Получаем все продукты с материалами
+            var productsQuery = _db.Products
+                .Include(p => p.ProductMaterials)
+                .ThenInclude(pm => pm.Material)
+                .AsQueryable();
             
-            if (!string.IsNullOrEmpty(category))
+            // Применяем фильтр по категории (если выбран)
+            if (!string.IsNullOrEmpty(category) && category != "all")
             {
-                products = products.Where(p => p.Category == category);
+                productsQuery = productsQuery.Where(p => p.Category == category);
+                ViewBag.SelectedCategory = category;
+            }
+            else
+            {
+                ViewBag.SelectedCategory = "all";
             }
             
-            ViewBag.Categories = await _db.Products.Select(p => p.Category).Distinct().ToListAsync();
-            return View(await products.ToListAsync());
+            var products = await productsQuery.ToListAsync();
+            
+            // Получаем список уникальных категорий для фильтра
+            var categories = await _db.Products
+                .Select(p => p.Category)
+                .Where(c => !string.IsNullOrEmpty(c))
+                .Distinct()
+                .ToListAsync();
+            
+            ViewBag.Categories = categories;
+            
+            return View(products);
         }
         
         // GET: Создание продукта
@@ -61,6 +81,7 @@ namespace ProductionManager.Controllers
                     }
                     await _db.SaveChangesAsync();
                 }
+                TempData["Success"] = $"Продукт \"{product.Name}\" успешно создан";
                 return RedirectToAction(nameof(Index));
             }
             
@@ -124,6 +145,8 @@ namespace ProductionManager.Controllers
                         }
                         await _db.SaveChangesAsync();
                     }
+                    
+                    TempData["Success"] = $"Продукт \"{product.Name}\" успешно обновлён";
                 }
                 catch (DbUpdateConcurrencyException)
                 {
@@ -147,12 +170,28 @@ namespace ProductionManager.Controllers
             var product = await _db.Products.FindAsync(id);
             if (product != null)
             {
+                // Удаляем связанные материалы
                 var materials = _db.ProductMaterials.Where(pm => pm.ProductId == id);
                 _db.ProductMaterials.RemoveRange(materials);
+                
                 _db.Products.Remove(product);
                 await _db.SaveChangesAsync();
+                TempData["Success"] = $"Продукт \"{product.Name}\" удалён";
             }
             return RedirectToAction(nameof(Index));
+        }
+        
+        // GET: Получить категории для фильтра (AJAX)
+        [HttpGet]
+        public async Task<IActionResult> GetCategories()
+        {
+            var categories = await _db.Products
+                .Select(p => p.Category)
+                .Where(c => !string.IsNullOrEmpty(c))
+                .Distinct()
+                .ToListAsync();
+            
+            return Json(categories);
         }
     }
 }

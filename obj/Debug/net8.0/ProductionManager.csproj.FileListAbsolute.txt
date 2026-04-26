@@ -43,3 +43,4 @@ C:\project\ProductionManager\ProductionManager\obj\Debug\net8.0\refint\Productio
 C:\project\ProductionManager\ProductionManager\obj\Debug\net8.0\ProductionManager.pdb
 C:\project\ProductionManager\ProductionManager\obj\Debug\net8.0\ProductionManager.genruntimeconfig.cache
 C:\project\ProductionManager\ProductionManager\obj\Debug\net8.0\ref\ProductionManager.dll
+C:\project\ProductionManager\ProductionManager\obj\Debug\net8.0\ProductionManager.sourcelink.json

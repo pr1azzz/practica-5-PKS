@@ -1,0 +1,177 @@
+@model List<ProductionManager.Models.WorkOrder>
+
+@{
+    ViewData["Title"] = $"Расписание линии - {ViewBag.LineName}";
+}
+
+<h1>📅 Расписание линии: @ViewBag.LineName</h1>
+
+<p>
+    <a asp-action="Index" class="btn btn-secondary">← Назад к заказам</a>
+</p>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        @TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        @TempData["Error"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">
+        На этой линии пока нет назначенных заказов.
+    </div>
+}
+else
+{
+    <table class="table table-bordered table-striped">
+        <thead class="table-dark">
+            <tr>
+                <th>№ заказа</th>
+                <th>Продукт</th>
+                <th>Количество</th>
+                <th>Статус</th>
+                <th>Дата начала</th>
+                <th>Плановая дата завершения</th>
+                <th>Прогресс</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var order in Model)
+            {
+                string statusClass = order.Status switch
+                {
+                    "Pending" => "table-warning",
+                    "InProgress" => "table-info",
+                    "Completed" => "table-success",
+                    _ => ""
+                };
+                
+                <tr class="@statusClass">
+                    <td>@order.Id</td>
+                    <td>@order.Product?.Name</td>
+                    <td>@order.Quantity</td>
+                    <td>
+                        @if (order.Status == "Pending")
+                        {
+                            <span class="badge bg-warning">⏳ В ожидании</span>
+                        }
+                        else if (order.Status == "InProgress")
+                        {
+                            <span class="badge bg-info">⚙️ В работе</span>
+                        }
+                        else if (order.Status == "Completed")
+                        {
+                            <span class="badge bg-success">✅ Завершён</span>
+                        }
+                    </td>
+                    <td>@order.StartDate.ToString("dd.MM.yyyy HH:mm")</td>
+                    <td>@order.EstimatedEndDate.ToString("dd.MM.yyyy HH:mm")</td>
+                    <td>
+                        @if (order.Status == "InProgress")
+                        {
+                            <div class="progress" style="height: 20px;">
+                                <div class="progress-bar progress-bar-striped" 
+                                     style="width: @order.ProgressPercent%;">
+                                    @order.ProgressPercent%
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <span>@order.ProgressPercent%</span>
+                        }
+                    </td>
+                    <td>
+                        @if (order.Status == "Pending" || order.Status == "InProgress")
+                        {
+                            <button type="button" class="btn btn-sm btn-primary" 
+                                    data-bs-toggle="modal" 
+                                    data-bs-target="#rescheduleModal"
+                                    data-order-id="@order.Id"
+                                    data-current-date="@order.EstimatedEndDate.ToString("yyyy-MM-ddTHH:mm")">
+                                📅 Перенести срок
+                            </button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<!-- Модальное окно для переноса сроков -->
+<div class="modal fade" id="rescheduleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="Reschedule" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title">Перенос срока выполнения</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="id" id="orderId" />
+                    <div class="mb-3">
+                        <label class="form-label">Новая дата и время завершения</label>
+                        <input type="datetime-local" name="newEndDate" id="newEndDate" class="form-control" required />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Настройка модального окна
+        const rescheduleModal = document.getElementById('rescheduleModal');
+        if (rescheduleModal) {
+            rescheduleModal.addEventListener('show.bs.modal', function(event) {
+                const button = event.relatedTarget;
+                const orderId = button.getAttribute('data-order-id');
+                const currentDate = button.getAttribute('data-current-date');
+                
+                const orderIdInput = document.getElementById('orderId');
+                const newEndDateInput = document.getElementById('newEndDate');
+                
+                if (orderIdInput) orderIdInput.value = orderId;
+                if (newEndDateInput) newEndDateInput.value = currentDate;
+            });
+        }
+        
+        // Автообновление активных заказов
+        function checkActiveOrders() {
+            $.ajax({
+                url: '/WorkOrders/CheckActiveOrders',
+                type: 'GET',
+                success: function(data) {
+                    if (data.updated) {
+                        location.reload();
+                    }
+                }
+            });
+        }
+        
+        $(document).ready(function() {
+            const hasInProgress = @Json.Serialize(Model.Any(o => o.Status == "InProgress"));
+            if (hasInProgress) {
+                setInterval(checkActiveOrders, 10000);
+            }
+        });
+    </script>
+}

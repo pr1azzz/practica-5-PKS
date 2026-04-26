@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ProductionManager.Models
 {
@@ -12,7 +13,7 @@ namespace ProductionManager.Models
         public string Name { get; set; } = "";
         
         [Display(Name = "Статус")]
-        public string Status { get; set; } = "Active"; // Active / Stopped
+        public string Status { get; set; } = "Active"; // Active, Stopped, Paused
         
         [Display(Name = "Коэффициент эффективности")]
         [Range(0.5, 2.0)]
@@ -21,8 +22,10 @@ namespace ProductionManager.Models
         [Display(Name = "Текущий заказ")]
         public int? CurrentWorkOrderId { get; set; }
         
-        // Навигационные свойства
+        // Навигационное свойство
+        [ForeignKey("CurrentWorkOrderId")]
         public virtual WorkOrder? CurrentWorkOrder { get; set; }
+        
         public virtual ICollection<WorkOrder> WorkOrders { get; set; } = new List<WorkOrder>();
     }
 }

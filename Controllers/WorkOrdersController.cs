@@ -13,62 +13,7 @@ namespace ProductionManager.Controllers
         {
             _db = db;
         }
-        // GET: Проверка и обновление всех активных заказов
-[HttpGet]
-public async Task<IActionResult> CheckActiveOrders()
-{
-    var activeOrders = await _db.WorkOrders
-        .Where(o => o.Status == "InProgress")
-        .ToListAsync();
-    
-    var now = DateTime.Now;
-    var updated = false;
-    
-    foreach (var order in activeOrders)
-    {
-        if (now >= order.EstimatedEndDate)
-        {
-            order.Status = "Completed";
-            order.ProgressPercent = 100;
-            
-            // Освобождаем линию
-            if (order.ProductionLineId.HasValue)
-            {
-                var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
-                if (line != null && line.CurrentWorkOrderId == order.Id)
-                {
-                    line.CurrentWorkOrderId = null;
-                }
-            }
-            updated = true;
-        }
-        else
-        {
-            // Рассчитываем прогресс на основе времени
-            var totalDuration = (order.EstimatedEndDate - order.StartDate).TotalMinutes;
-            var elapsed = (now - order.StartDate).TotalMinutes;
-            
-            if (totalDuration > 0)
-            {
-                var calculatedProgress = (int)((elapsed / totalDuration) * 100);
-                calculatedProgress = Math.Clamp(calculatedProgress, 0, 99);
-                
-                if (calculatedProgress > order.ProgressPercent)
-                {
-                    order.ProgressPercent = calculatedProgress;
-                    updated = true;
-                }
-            }
-        }
-    }
-    
-    if (updated)
-    {
-        await _db.SaveChangesAsync();
-    }
-    
-    return Json(new { updated = updated, count = activeOrders.Count });
-}
+        
         // GET: Список заказов
         public async Task<IActionResult> Index(string status)
         {
@@ -170,7 +115,7 @@ public async Task<IActionResult> CheckActiveOrders()
                     return View(order);
                 }
                 
-                // Рассчитываем сроки (используем локальное время)
+                // Рассчитываем сроки
                 int totalMinutes = order.Quantity * product.ProductionTimePerUnit;
                 
                 if (order.ProductionLineId.HasValue && order.ProductionLineId.Value > 0)
@@ -233,6 +178,26 @@ public async Task<IActionResult> CheckActiveOrders()
             
             if (order != null && order.Status == "Pending")
             {
+                // Проверяем, свободна ли выбранная линия
+                if (order.ProductionLineId.HasValue)
+                {
+                    var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
+                    if (line != null)
+                    {
+                        // Проверяем, есть ли уже активный заказ на этой линии
+                        var activeOrderOnLine = await _db.WorkOrders
+                            .AnyAsync(o => o.ProductionLineId == order.ProductionLineId.Value 
+                                           && (o.Status == "InProgress" || o.Status == "Paused")
+                                           && o.Id != id);
+                        
+                        if (activeOrderOnLine)
+                        {
+                            TempData["Error"] = $"Линия \"{line.Name}\" уже выполняет другой заказ. Дождитесь его завершения.";
+                            return RedirectToAction(nameof(Index));
+                        }
+                    }
+                }
+                
                 // Проверяем материалы перед запуском
                 bool hasEnoughMaterials = true;
                 foreach (var pm in order.Product!.ProductMaterials)
@@ -256,17 +221,34 @@ public async Task<IActionResult> CheckActiveOrders()
                 order.Status = "InProgress";
                 order.StartDate = DateTime.Now;
                 
-                // Назначаем заказ на линию
+                // Пересчитываем время завершения
+                var product = order.Product;
+                int totalMinutes = order.Quantity * product.ProductionTimePerUnit;
+                if (order.ProductionLineId.HasValue)
+                {
+                    var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
+                    if (line != null && line.EfficiencyFactor > 0)
+                    {
+                        totalMinutes = (int)(totalMinutes / line.EfficiencyFactor);
+                    }
+                }
+                order.EstimatedEndDate = DateTime.Now.AddMinutes(totalMinutes);
+                
+                // Обновляем CurrentWorkOrderId в линии
                 if (order.ProductionLineId.HasValue)
                 {
                     var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
                     if (line != null)
                     {
                         line.CurrentWorkOrderId = order.Id;
+                        _db.ProductionLines.Update(line);
+                        Console.WriteLine($"✅ Линия {line.Name} теперь выполняет заказ №{order.Id} ({order.Product?.Name})");
                     }
                 }
                 
+                _db.WorkOrders.Update(order);
                 await _db.SaveChangesAsync();
+                
                 TempData["Success"] = $"Заказ №{order.Id} запущен в производство";
             }
             
@@ -277,19 +259,26 @@ public async Task<IActionResult> CheckActiveOrders()
         [HttpPost]
         public async Task<IActionResult> Cancel(int id)
         {
-            var order = await _db.WorkOrders.FindAsync(id);
+            var order = await _db.WorkOrders
+                .Include(o => o.ProductionLine)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            
             if (order != null && order.Status != "Completed")
             {
+                // Освобождаем линию
                 if (order.ProductionLineId.HasValue)
                 {
                     var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
                     if (line != null && line.CurrentWorkOrderId == order.Id)
                     {
                         line.CurrentWorkOrderId = null;
+                        _db.ProductionLines.Update(line);
+                        Console.WriteLine($"✅ Линия {line.Name} освобождена (отмена заказа №{order.Id})");
                     }
                 }
                 
                 order.Status = "Cancelled";
+                _db.WorkOrders.Update(order);
                 await _db.SaveChangesAsync();
                 TempData["Success"] = $"Заказ №{order.Id} отменён";
             }
@@ -311,22 +300,156 @@ public async Task<IActionResult> CheckActiveOrders()
                     order.Status = "Completed";
                     order.ProgressPercent = 100;
                     
+                    // Освобождаем линию
                     if (order.ProductionLineId.HasValue)
                     {
                         var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
                         if (line != null && line.CurrentWorkOrderId == order.Id)
                         {
                             line.CurrentWorkOrderId = null;
+                            _db.ProductionLines.Update(line);
+                            Console.WriteLine($"✅ Линия {line.Name} освобождена (заказ №{order.Id} завершён)");
                         }
                     }
                     
                     TempData["Success"] = $"Заказ №{order.Id} завершён";
                 }
                 
+                _db.WorkOrders.Update(order);
                 await _db.SaveChangesAsync();
             }
             
             return RedirectToAction(nameof(Index));
+        }
+        
+        // GET: Проверка активных заказов (автообновление)
+        [HttpGet]
+        public async Task<IActionResult> CheckActiveOrders()
+        {
+            var activeOrders = await _db.WorkOrders
+                .Include(o => o.ProductionLine)
+                .Where(o => o.Status == "InProgress")
+                .ToListAsync();
+            
+            var now = DateTime.Now;
+            var updated = false;
+            
+            foreach (var order in activeOrders)
+            {
+                // Проверяем, не истёк ли срок выполнения
+                if (now >= order.EstimatedEndDate)
+                {
+                    order.Status = "Completed";
+                    order.ProgressPercent = 100;
+                    
+                    if (order.ProductionLineId.HasValue)
+                    {
+                        var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
+                        if (line != null && line.CurrentWorkOrderId == order.Id)
+                        {
+                            line.CurrentWorkOrderId = null;
+                            _db.ProductionLines.Update(line);
+                        }
+                    }
+                    _db.WorkOrders.Update(order);
+                    updated = true;
+                }
+                else
+                {
+                    // Проверяем, активна ли линия
+                    bool isLineActive = true;
+                    if (order.ProductionLineId.HasValue)
+                    {
+                        var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
+                        isLineActive = line != null && line.Status == "Active";
+                    }
+                    
+                    if (isLineActive)
+                    {
+                        // Автоматический расчёт прогресса по времени
+                        var totalDuration = (order.EstimatedEndDate - order.StartDate).TotalMinutes;
+                        var elapsed = (now - order.StartDate).TotalMinutes;
+                        
+                        if (totalDuration > 0)
+                        {
+                            var calculatedProgress = (int)((elapsed / totalDuration) * 100);
+                            calculatedProgress = Math.Clamp(calculatedProgress, 0, 99);
+                            
+                            if (calculatedProgress > order.ProgressPercent)
+                            {
+                                order.ProgressPercent = calculatedProgress;
+                                _db.WorkOrders.Update(order);
+                                updated = true;
+                            }
+                        }
+                    }
+                }
+            }
+            
+            if (updated)
+            {
+                await _db.SaveChangesAsync();
+            }
+            
+            return Json(new { updated = updated, count = activeOrders.Count });
+        }
+        
+        // GET: Расписание линии
+        public async Task<IActionResult> LineSchedule(int lineId)
+        {
+            var line = await _db.ProductionLines.FindAsync(lineId);
+            if (line == null)
+            {
+                return NotFound();
+            }
+            
+            var orders = await _db.WorkOrders
+                .Include(o => o.Product)
+                .Where(o => o.ProductionLineId == lineId && o.Status != "Cancelled")
+                .OrderBy(o => o.StartDate)
+                .ToListAsync();
+            
+            ViewBag.LineName = line.Name;
+            return View(orders);
+        }
+        
+        // POST: Перенос даты завершения заказа
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Reschedule(int id, DateTime newEndDate)
+        {
+            var order = await _db.WorkOrders.FindAsync(id);
+            if (order == null)
+            {
+                return NotFound();
+            }
+            
+            if (order.Status == "Pending" || order.Status == "InProgress" || order.Status == "Paused")
+            {
+                // Если заказ приостановлен, при переносе даты также корректируем прогресс
+                if (order.Status == "Paused" && order.ProgressPercent > 0)
+                {
+                    // Пересчитываем прогресс на основе новой даты
+                    var totalDuration = (newEndDate - order.StartDate).TotalMinutes;
+                    var elapsed = (DateTime.Now - order.StartDate).TotalMinutes;
+                    
+                    if (totalDuration > 0 && elapsed > 0)
+                    {
+                        var calculatedProgress = (int)((elapsed / totalDuration) * 100);
+                        order.ProgressPercent = Math.Clamp(calculatedProgress, 0, order.ProgressPercent);
+                    }
+                }
+                
+                order.EstimatedEndDate = newEndDate;
+                await _db.SaveChangesAsync();
+                TempData["Success"] = $"Дата завершения заказа №{order.Id} изменена на {newEndDate:dd.MM.yyyy HH:mm}";
+            }
+            else
+            {
+                TempData["Error"] = "Нельзя изменить дату завершённого или отменённого заказа";
+            }
+            
+            return RedirectToAction(nameof(LineSchedule), new { lineId = order.ProductionLineId });
         }
         
         // GET: Детали заказа
@@ -347,6 +470,19 @@ public async Task<IActionResult> CheckActiveOrders()
             return View(order);
         }
         
+        // GET: Получение доступных линий (AJAX)
+        [HttpGet]
+        public async Task<IActionResult> GetAvailableLines()
+        {
+            var lines = await _db.ProductionLines
+                .Where(l => l.Status == "Active")
+                .Select(l => new { l.Id, l.Name, l.EfficiencyFactor })
+                .ToListAsync();
+            
+            return Json(lines);
+        }
+        
+        // Вспомогательный метод для загрузки данных в ViewBag
         private async Task LoadViewBags()
         {
             ViewBag.Products = await _db.Products.ToListAsync();

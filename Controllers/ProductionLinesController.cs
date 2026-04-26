@@ -100,13 +100,50 @@ namespace ProductionManager.Controllers
         [HttpPost]
         public async Task<IActionResult> ToggleStatus(int id)
         {
-            var line = await _db.ProductionLines.FindAsync(id);
+            var line = await _db.ProductionLines
+                .Include(l => l.CurrentWorkOrder)
+                .FirstOrDefaultAsync(l => l.Id == id);
+            
             if (line != null)
             {
-                line.Status = line.Status == "Active" ? "Stopped" : "Active";
+                string oldStatus = line.Status;
+                
+                if (line.Status == "Active")
+                {
+                    // Останавливаем линию - приостанавливаем текущий заказ
+                    line.Status = "Stopped";
+                    
+                    if (line.CurrentWorkOrder != null && line.CurrentWorkOrder.Status == "InProgress")
+                    {
+                        line.CurrentWorkOrder.Status = "Paused";
+                        _db.WorkOrders.Update(line.CurrentWorkOrder);
+                        TempData["Warning"] = $"Линия \"{line.Name}\" остановлена. Заказ №{line.CurrentWorkOrder.Id} приостановлен.";
+                    }
+                    else
+                    {
+                        TempData["Success"] = $"Линия \"{line.Name}\" остановлена";
+                    }
+                }
+                else
+                {
+                    // Запускаем линию - возобновляем приостановленный заказ
+                    line.Status = "Active";
+                    
+                    if (line.CurrentWorkOrder != null && line.CurrentWorkOrder.Status == "Paused")
+                    {
+                        line.CurrentWorkOrder.Status = "InProgress";
+                        _db.WorkOrders.Update(line.CurrentWorkOrder);
+                        TempData["Success"] = $"Линия \"{line.Name}\" запущена. Заказ №{line.CurrentWorkOrder.Id} возобновлён.";
+                    }
+                    else
+                    {
+                        TempData["Success"] = $"Линия \"{line.Name}\" запущена";
+                    }
+                }
+                
                 await _db.SaveChangesAsync();
-                TempData["Success"] = $"Линия \"{line.Name}\" теперь {line.Status}";
             }
+            
             return RedirectToAction(nameof(Index));
         }
         
@@ -137,7 +174,7 @@ namespace ProductionManager.Controllers
                 
                 if (hasActiveOrders)
                 {
-                    TempData["Error"] = "Нельзя удалить линию с активными заказами";
+                    TempData["Error"] = "Нельзя удалить линию с активными или приостановленными заказами";
                     return RedirectToAction(nameof(Index));
                 }
                 

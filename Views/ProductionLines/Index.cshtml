@@ -18,6 +18,14 @@
     </div>
 }
 
+@if (TempData["Warning"] != null)
+{
+    <div class="alert alert-warning alert-dismissible fade show" role="alert">
+        @TempData["Warning"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
 @if (TempData["Error"] != null)
 {
     <div class="alert alert-danger alert-dismissible fade show" role="alert">
@@ -33,6 +41,7 @@
             <th>Статус</th>
             <th>Эффективность</th>
             <th>Текущий заказ</th>
+            <th>Прогресс</th>
             <th>Действия</th>
         </tr>
     </thead>
@@ -58,7 +67,50 @@
                         <button type="submit" class="btn btn-sm btn-warning">Обновить</button>
                     </form>
                  </td>
-                <td>@(line.CurrentWorkOrder?.Product?.Name ?? "Нет заказа")</td>
+                <td>
+                    @if (line.CurrentWorkOrder != null)
+                    {
+                        <strong>📦 @line.CurrentWorkOrder.Product?.Name</strong>
+                        <br />
+                        <small class="text-muted">Заказ №@line.CurrentWorkOrder.Id</small>
+                        <br />
+                        <small>Кол-во: @line.CurrentWorkOrder.Quantity шт</small>
+                        <br />
+                        @if (line.CurrentWorkOrder.Status == "Paused")
+                        {
+                            <span class="badge bg-warning">⏸ Приостановлен</span>
+                        }
+                        <small>Завершение: @line.CurrentWorkOrder.EstimatedEndDate.ToString("dd.MM HH:mm")</small>
+                    }
+                    else
+                    {
+                        <span class="text-muted">⏸️ Нет активного заказа</span>
+                    }
+                 </td>
+                <td>
+                    @if (line.CurrentWorkOrder != null && line.CurrentWorkOrder.Status == "InProgress")
+                    {
+                        <div class="progress" style="height: 15px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                                 style="width: @line.CurrentWorkOrder.ProgressPercent%;">
+                                @line.CurrentWorkOrder.ProgressPercent%
+                            </div>
+                        </div>
+                    }
+                    else if (line.CurrentWorkOrder != null && line.CurrentWorkOrder.Status == "Paused")
+                    {
+                        <div class="progress" style="height: 15px;">
+                            <div class="progress-bar bg-warning" 
+                                 style="width: @line.CurrentWorkOrder.ProgressPercent%;">
+                                @line.CurrentWorkOrder.ProgressPercent%
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <span>—</span>
+                    }
+                 </td>
                 <td>
                     <form asp-action="ToggleStatus" method="post" style="display:inline">
                         <input type="hidden" name="id" value="@line.Id" />
@@ -66,13 +118,38 @@
                             @(line.Status == "Active" ? "⏹️ Остановить" : "▶️ Запустить")
                         </button>
                     </form>
-                    <a asp-action="Edit" asp-route-id="@line.Id" class="btn btn-sm btn-warning">✏️ Редактировать</a>
-                    <form asp-action="Delete" method="post" style="display:inline" onsubmit="return confirm('Удалить линию? Убедитесь, что на ней нет активных заказов.')">
+                    <a asp-action="Edit" asp-route-id="@line.Id" class="btn btn-sm btn-warning">✏️ Ред.</a>
+                    <a asp-controller="WorkOrders" asp-action="LineSchedule" asp-route-lineId="@line.Id" class="btn btn-sm btn-info">📅 Расписание</a>
+                    <form asp-action="Delete" method="post" style="display:inline" onsubmit="return confirm('Удалить линию?')">
                         <input type="hidden" name="id" value="@line.Id" />
-                        <button type="submit" class="btn btn-sm btn-danger">🗑️ Удалить</button>
+                        <button type="submit" class="btn btn-sm btn-danger">🗑️</button>
                     </form>
                  </td>
              </tr>
         }
     </tbody>
 </table>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script>
+        function checkActiveOrders() {
+            $.ajax({
+                url: '/WorkOrders/CheckActiveOrders',
+                type: 'GET',
+                success: function(data) {
+                    if (data.updated) {
+                        location.reload();
+                    }
+                }
+            });
+        }
+        
+        $(document).ready(function() {
+            const hasActiveOrders = @Json.Serialize(Model.Any(l => l.CurrentWorkOrder != null && l.CurrentWorkOrder.Status == "InProgress"));
+            if (hasActiveOrders) {
+                setInterval(checkActiveOrders, 10000);
+            }
+        });
+    </script>
+}

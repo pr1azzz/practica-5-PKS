@@ -116,9 +116,6 @@ namespace ProductionManager.Migrations
                     b.Property<int?>("CurrentWorkOrderId")
                         .HasColumnType("integer");
 
-                    b.Property<int?>("CurrentWorkOrderId1")
-                        .HasColumnType("integer");
-
                     b.Property<float>("EfficiencyFactor")
                         .HasColumnType("real");
 
@@ -132,7 +129,7 @@ namespace ProductionManager.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CurrentWorkOrderId1");
+                    b.HasIndex("CurrentWorkOrderId");
 
                     b.ToTable("ProductionLines");
                 });
@@ -199,7 +196,7 @@ namespace ProductionManager.Migrations
                 {
                     b.HasOne("ProductionManager.Models.WorkOrder", "CurrentWorkOrder")
                         .WithMany()
-                        .HasForeignKey("CurrentWorkOrderId1");
+                        .HasForeignKey("CurrentWorkOrderId");
 
                     b.Navigation("CurrentWorkOrder");
                 });

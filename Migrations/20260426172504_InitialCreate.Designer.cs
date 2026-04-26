@@ -12,7 +12,7 @@ using ProductionManager.Data;
 namespace ProductionManager.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20260426154945_InitialCreate")]
+    [Migration("20260426172504_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -119,9 +119,6 @@ namespace ProductionManager.Migrations
                     b.Property<int?>("CurrentWorkOrderId")
                         .HasColumnType("integer");
 
-                    b.Property<int?>("CurrentWorkOrderId1")
-                        .HasColumnType("integer");
-
                     b.Property<float>("EfficiencyFactor")
                         .HasColumnType("real");
 
@@ -135,7 +132,7 @@ namespace ProductionManager.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CurrentWorkOrderId1");
+                    b.HasIndex("CurrentWorkOrderId");
 
                     b.ToTable("ProductionLines");
                 });
@@ -149,7 +146,7 @@ namespace ProductionManager.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<DateTime>("EstimatedEndDate")
-                        .HasColumnType("timestamp with time zone");
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<int>("ProductId")
                         .HasColumnType("integer");
@@ -164,7 +161,7 @@ namespace ProductionManager.Migrations
                         .HasColumnType("integer");
 
                     b.Property<DateTime>("StartDate")
-                        .HasColumnType("timestamp with time zone");
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -202,7 +199,7 @@ namespace ProductionManager.Migrations
                 {
                     b.HasOne("ProductionManager.Models.WorkOrder", "CurrentWorkOrder")
                         .WithMany()
-                        .HasForeignKey("CurrentWorkOrderId1");
+                        .HasForeignKey("CurrentWorkOrderId");
 
                     b.Navigation("CurrentWorkOrder");
                 });

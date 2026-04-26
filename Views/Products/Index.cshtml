@@ -10,58 +10,110 @@
     <a asp-action="Create" class="btn btn-primary">➕ Создать продукт</a>
 </p>
 
-<form method="get" class="mb-3">
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        @TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<!-- Форма фильтрации по категориям -->
+<form method="get" class="mb-3" id="filterForm">
     <div class="row">
         <div class="col-md-3">
+            <label class="form-label">Фильтр по категории:</label>
             <select name="category" class="form-select" onchange="this.form.submit()">
-                <option value="">Все категории</option>
+                <option value="all" selected="@(ViewBag.SelectedCategory == "all")">📋 Все категории</option>
                 @foreach (var cat in ViewBag.Categories)
                 {
-                    <option value="@cat">@cat</option>
+                    <option value="@cat" selected="@(ViewBag.SelectedCategory == cat)">
+                        📂 @cat
+                    </option>
                 }
             </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Количество продуктов:</label>
+            <input type="text" class="form-control" value="@Model.Count" readonly />
         </div>
     </div>
 </form>
 
-<table class="table table-bordered table-striped">
-    <thead class="table-dark">
-        <tr>
-            <th>Название</th>
-            <th>Описание</th>
-            <th>Категория</th>
-            <th>Время производства (мин/шт)</th>
-            <th>Минимальный запас</th>
-            <th>Необходимые материалы</th>
-            <th>Действия</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var p in Model)
+@if (!Model.Any())
+{
+    <div class="alert alert-info">
+        @if (ViewBag.SelectedCategory != "all")
         {
-            <tr>
-                <td>@p.Name</td>
-                <td>@p.Description</td>
-                <td>@p.Category</td>
-                <td>@p.ProductionTimePerUnit</td>
-                <td>@p.MinimalStock</td>
-                <td>
-                    @foreach (var pm in p.ProductMaterials)
-                    {
-                        <span class="badge bg-secondary">
-                            @pm.Material?.Name: @pm.QuantityNeeded @pm.Material?.UnitOfMeasure
-                        </span>
-                        <br />
-                    }
-                </td>
-                <td>
-                    <a asp-action="Edit" asp-route-id="@p.Id" class="btn btn-sm btn-warning">✏️ Редактировать</a>
-                    <form asp-action="Delete" method="post" style="display:inline" onsubmit="return confirm('Удалить продукт?')">
-                        <input type="hidden" name="id" value="@p.Id" />
-                        <button type="submit" class="btn btn-sm btn-danger">🗑️ Удалить</button>
-                    </form>
-                </td>
-            </tr>
+            <span>Нет продуктов в категории "@ViewBag.SelectedCategory".</span>
+            <a asp-action="Index" class="btn btn-sm btn-primary ms-2">Показать все</a>
         }
-    </tbody>
-</table>
+        else
+        {
+            <span>Нет добавленных продуктов. Создайте первый продукт!</span>
+        }
+    </div>
+}
+else
+{
+    <table class="table table-bordered table-striped">
+        <thead class="table-dark">
+            <tr>
+                <th>Название</th>
+                <th>Описание</th>
+                <th>Категория</th>
+                <th>Время производства (мин/шт)</th>
+                <th>Минимальный запас</th>
+                <th>Необходимые материалы</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in Model)
+            {
+                <tr>
+                    <td>@p.Name</td>
+                    <td>@p.Description</td>
+                    <td>@p.Category</td>
+                    <td>@p.ProductionTimePerUnit</td>
+                    <td>@p.MinimalStock</td>
+                    <td>
+                        @if (p.ProductMaterials != null && p.ProductMaterials.Any())
+                        {
+                            foreach (var pm in p.ProductMaterials)
+                            {
+                                <span class="badge bg-secondary">
+                                    @pm.Material?.Name: @pm.QuantityNeeded @pm.Material?.UnitOfMeasure
+                                </span>
+                                <br />
+                            }
+                        }
+                        else
+                        {
+                            <span class="text-muted">Материалы не указаны</span>
+                        }
+                     </td>
+                     <td>
+                        <a asp-action="Edit" asp-route-id="@p.Id" class="btn btn-sm btn-warning">✏️ Редактировать</a>
+                        <form asp-action="Delete" method="post" style="display:inline" onsubmit="return confirm('Удалить продукт?')">
+                            <input type="hidden" name="id" value="@p.Id" />
+                            <button type="submit" class="btn btn-sm btn-danger">🗑️ Удалить</button>
+                        </form>
+                     </td>
+                 </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@section Scripts {
+    <script>
+        // Сохраняем выбранную категорию при обновлении
+        $(document).ready(function() {
+            const selectedCategory = '@ViewBag.SelectedCategory';
+            if (selectedCategory && selectedCategory !== 'all') {
+                $('select[name="category"]').val(selectedCategory);
+            }
+        });
+    </script>
+}
