@@ -74,6 +74,10 @@ build_metadata.AdditionalFiles.CssScope =
 build_metadata.AdditionalFiles.TargetPath = Vmlld3NcU2hhcmVkXF9WYWxpZGF0aW9uU2NyaXB0c1BhcnRpYWwuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
+[C:/project/ProductionManager/ProductionManager/Views/WasteMaterials/Index.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3NcV2FzdGVNYXRlcmlhbHNcSW5kZXguY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
 [C:/project/ProductionManager/ProductionManager/Views/WorkOrders/Create.cshtml]
 build_metadata.AdditionalFiles.TargetPath = Vmlld3NcV29ya09yZGVyc1xDcmVhdGUuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 

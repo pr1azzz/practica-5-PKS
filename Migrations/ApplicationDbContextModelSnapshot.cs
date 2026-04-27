@@ -131,7 +131,54 @@ namespace ProductionManager.Migrations
 
                     b.HasIndex("CurrentWorkOrderId");
 
+                    b.HasIndex("Status");
+
                     b.ToTable("ProductionLines");
+                });
+
+            modelBuilder.Entity("ProductionManager.Models.WasteMaterial", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasDefaultValueSql("NOW()");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("OriginalMaterialId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ProgressAtCancel")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("UnitOfMeasure")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("WorkOrderId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("WasteMaterials");
                 });
 
             modelBuilder.Entity("ProductionManager.Models.WorkOrder", b =>
@@ -170,6 +217,8 @@ namespace ProductionManager.Migrations
 
                     b.HasIndex("ProductionLineId");
 
+                    b.HasIndex("Status");
+
                     b.ToTable("WorkOrders");
                 });
 
@@ -196,7 +245,8 @@ namespace ProductionManager.Migrations
                 {
                     b.HasOne("ProductionManager.Models.WorkOrder", "CurrentWorkOrder")
                         .WithMany()
-                        .HasForeignKey("CurrentWorkOrderId");
+                        .HasForeignKey("CurrentWorkOrderId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("CurrentWorkOrder");
                 });

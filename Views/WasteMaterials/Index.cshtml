@@ -1,0 +1,93 @@
+@model List<ProductionManager.Models.WasteMaterial>
+
+@{
+    ViewData["Title"] = "Отходы материалов";
+}
+
+<h1>⚠️ Отходы и бракованные материалы</h1>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        @TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card bg-warning text-white">
+            <div class="card-body">
+                <h5 class="card-title">📊 Всего отходов</h5>
+                <h2>@ViewBag.TotalWaste.ToString("F2") ед.</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card bg-danger text-white">
+            <div class="card-body">
+                <h5 class="card-title">🗑️ Количество партий</h5>
+                <h2>@ViewBag.TotalWasteCount</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <form asp-action="DisposeAll" method="post" onsubmit="return confirm('Утилизировать все отходы?')">
+            <button type="submit" class="btn btn-danger w-100" style="height: 100px;">
+                🗑️ Утилизировать все
+            </button>
+        </form>
+    </div>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">
+        📦 Нет отходов. При отмене заказов материалы будут автоматически списываться в брак.
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-bordered table-striped table-sm">
+            <thead class="table-dark">
+                <tr>
+                    <th style="width: 15%">Материал</th>
+                    <th style="width: 10%">Кол-во</th>
+                    <th style="width: 8%">Ед. изм.</th>
+                    <th style="width: 12%">Дата</th>
+                    <th style="width: 8%">Заказ</th>
+                    <th style="width: 10%">Прогресс</th>
+                    <th style="width: 27%">Причина</th>
+                    <th style="width: 10%">Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var waste in Model)
+                {
+                    <tr>
+                        <td><strong>@waste.Name</strong></td>
+                        <td class="text-danger fw-bold">@waste.Quantity.ToString("F2")</td>
+                        <td>@waste.UnitOfMeasure</td>
+                        <td>@waste.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td>Заказ №@waste.WorkOrderId</td>
+                        <td>
+                            <div class="progress" style="height: 18px;">
+                                <div class="progress-bar bg-danger" style="width: @waste.ProgressAtCancel%;">
+                                    @waste.ProgressAtCancel%
+                                </div>
+                            </div>
+                        </td>
+                        <td style="font-size: 0.85rem; word-break: break-word;">@waste.Reason</td>
+                        <td>
+                            <form asp-action="Dispose" method="post" onsubmit="return confirm('Утилизировать эти отходы?')">
+                                <input type="hidden" name="id" value="@waste.Id" />
+                                <button type="submit" class="btn btn-sm btn-danger">Утилизировать</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

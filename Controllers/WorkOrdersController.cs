@@ -83,7 +83,7 @@ namespace ProductionManager.Controllers
                 if (material.Material.Quantity < needed)
                 {
                     hasEnoughMaterials = false;
-                    materialIssues.Add($"{material.Material.Name}: нужно {needed} {material.Material.UnitOfMeasure}, в наличии {material.Material.Quantity}");
+                    materialIssues.Add($"{material.Material.Name}: нужно {needed:F2} {material.Material.UnitOfMeasure}, в наличии {material.Material.Quantity:F2}");
                 }
             }
             
@@ -145,7 +145,7 @@ namespace ProductionManager.Controllers
                     if (material.Material.Quantity < needed)
                     {
                         hasEnoughMaterials = false;
-                        ModelState.AddModelError("", $"Недостаточно материала: {material.Material.Name}");
+                        ModelState.AddModelError("", $"Недостаточно материала: {material.Material.Name} (нужно {needed:F2} {material.Material.UnitOfMeasure})");
                     }
                 }
                 
@@ -184,7 +184,6 @@ namespace ProductionManager.Controllers
                     var line = await _db.ProductionLines.FindAsync(order.ProductionLineId.Value);
                     if (line != null)
                     {
-                        // Проверяем, есть ли уже активный заказ на этой линии
                         var activeOrderOnLine = await _db.WorkOrders
                             .AnyAsync(o => o.ProductionLineId == order.ProductionLineId.Value 
                                            && (o.Status == "InProgress" || o.Status == "Paused")
@@ -198,24 +197,24 @@ namespace ProductionManager.Controllers
                     }
                 }
                 
-                // Проверяем материалы перед запуском
-                bool hasEnoughMaterials = true;
+                // Проверяем и списываем материалы
                 foreach (var pm in order.Product!.ProductMaterials)
                 {
                     decimal needed = pm.QuantityNeeded * order.Quantity;
+                    
                     if (pm.Material.Quantity < needed)
                     {
-                        hasEnoughMaterials = false;
-                        TempData["Error"] = $"Недостаточно материала: {pm.Material.Name}";
+                        TempData["Error"] = $"Недостаточно материала: {pm.Material.Name} (нужно {needed:F2} {pm.Material.UnitOfMeasure}, в наличии {pm.Material.Quantity:F2})";
                         return RedirectToAction(nameof(Index));
                     }
                 }
                 
-                // Списание материалов
+                // Списание материалов (полное списание при запуске)
                 foreach (var pm in order.Product.ProductMaterials)
                 {
                     decimal needed = pm.QuantityNeeded * order.Quantity;
                     pm.Material.Quantity -= needed;
+                    Console.WriteLine($"📦 Списано {needed:F2} {pm.Material.UnitOfMeasure} материала {pm.Material.Name}");
                 }
                 
                 order.Status = "InProgress";
@@ -249,22 +248,137 @@ namespace ProductionManager.Controllers
                 _db.WorkOrders.Update(order);
                 await _db.SaveChangesAsync();
                 
-                TempData["Success"] = $"Заказ №{order.Id} запущен в производство";
+                TempData["Success"] = $"Заказ №{order.Id} запущен в производство. Списано материалов на {order.Quantity} шт.";
             }
             
             return RedirectToAction(nameof(Index));
         }
         
-        // POST: Отмена заказа
+        // POST: Отмена заказа (с учётом возврата материалов и отходов)
         [HttpPost]
         public async Task<IActionResult> Cancel(int id)
         {
             var order = await _db.WorkOrders
+                .Include(o => o.Product)
+                .ThenInclude(p => p.ProductMaterials)
+                .ThenInclude(pm => pm.Material)
                 .Include(o => o.ProductionLine)
                 .FirstOrDefaultAsync(o => o.Id == id);
             
-            if (order != null && order.Status != "Completed")
+            if (order != null && order.Status != "Completed" && order.Status != "Cancelled")
             {
+                int progressPercent = order.ProgressPercent;
+                
+                Console.WriteLine($"🔄 Отмена заказа №{order.Id}. Прогресс: {progressPercent}%");
+                
+                if (order.Product != null && order.Product.ProductMaterials != null && order.Product.ProductMaterials.Any())
+                {
+                    foreach (var pm in order.Product.ProductMaterials)
+                    {
+                        if (pm.Material == null) continue;
+                        
+                        decimal totalNeeded = pm.QuantityNeeded * order.Quantity;
+                        bool isDiscrete = pm.Material.UnitOfMeasure == "шт";
+                        
+                        if (isDiscrete)
+                        {
+                            // ===== ДЛЯ ШТУЧНЫХ МАТЕРИАЛОВ =====
+                            int totalNeededInt = (int)Math.Ceiling(totalNeeded);
+                            
+                            // Рассчитываем, сколько штук потрачено при данном прогрессе
+                            int usedCount = 0;
+                            if (totalNeededInt > 0)
+                            {
+                                int thresholdPerUnit = 100 / totalNeededInt;
+                                for (int i = 1; i <= totalNeededInt; i++)
+                                {
+                                    if (progressPercent >= i * thresholdPerUnit)
+                                    {
+                                        usedCount = i;
+                                    }
+                                }
+                            }
+                            
+                            int remainingCount = totalNeededInt - usedCount;
+                            
+                            // Возвращаем неиспользованные материалы
+                            if (remainingCount > 0)
+                            {
+                                pm.Material.Quantity += remainingCount;
+                                Console.WriteLine($"↩️ Возвращено {remainingCount} {pm.Material.UnitOfMeasure} материала {pm.Material.Name} (не использовано)");
+                            }
+                            
+                            // Отработанные материалы уходят в брак
+                            if (usedCount > 0)
+                            {
+                                var waste = new WasteMaterial
+                                {
+                                    Name = pm.Material.Name,
+                                    Quantity = usedCount,
+                                    UnitOfMeasure = pm.Material.UnitOfMeasure,
+                                    OriginalMaterialId = pm.Material.Id,
+                                    WorkOrderId = order.Id,
+                                    Reason = $"Отмена заказа №{order.Id} (прогресс: {progressPercent}%) - потрачено {usedCount} шт.",
+                                    ProgressAtCancel = progressPercent,
+                                    CreatedAt = DateTime.Now
+                                };
+                                _db.WasteMaterials.Add(waste);
+                                Console.WriteLine($"⚠️ Списано {usedCount} {pm.Material.UnitOfMeasure} материала {pm.Material.Name} в брак");
+                            }
+                        }
+                        else
+                        {
+                            // ===== ДЛЯ НЕПРЕРЫВНЫХ МАТЕРИАЛОВ (кг, л, м) =====
+                            // Прогресс тратится пропорционально с дробными значениями
+                            decimal usedNeeded = totalNeeded * (progressPercent / 100m);
+                            decimal remainingNeeded = totalNeeded - usedNeeded;
+                            
+                            Console.WriteLine($"📊 {pm.Material.Name}: всего={totalNeeded:F2}, использовано={usedNeeded:F2}, осталось={remainingNeeded:F2}");
+                            
+                            // Возвращаем неиспользованные материалы на склад
+                            if (remainingNeeded > 0)
+                            {
+                                pm.Material.Quantity += remainingNeeded;
+                                Console.WriteLine($"↩️ Возвращено {remainingNeeded:F2} {pm.Material.UnitOfMeasure} {pm.Material.Name} (не использовано)");
+                            }
+                            
+                            // 50% использованных материалов возвращается, 50% в брак
+                            if (usedNeeded > 0)
+                            {
+                                decimal wasteQuantity = usedNeeded * 0.5m;
+                                decimal returnQuantity = usedNeeded * 0.5m;
+                                
+                                if (returnQuantity > 0)
+                                {
+                                    pm.Material.Quantity += returnQuantity;
+                                    Console.WriteLine($"↩️ Возвращено {returnQuantity:F2} {pm.Material.UnitOfMeasure} {pm.Material.Name} (возврат из брака)");
+                                }
+                                
+                                if (wasteQuantity > 0)
+                                {
+                                    var waste = new WasteMaterial
+                                    {
+                                        Name = pm.Material.Name,
+                                        Quantity = wasteQuantity,
+                                        UnitOfMeasure = pm.Material.UnitOfMeasure,
+                                        OriginalMaterialId = pm.Material.Id,
+                                        WorkOrderId = order.Id,
+                                        Reason = $"Отмена заказа №{order.Id} (прогресс: {progressPercent}%)",
+                                        ProgressAtCancel = progressPercent,
+                                        CreatedAt = DateTime.Now
+                                    };
+                                    _db.WasteMaterials.Add(waste);
+                                    Console.WriteLine($"⚠️ Добавлено {wasteQuantity:F2} {pm.Material.UnitOfMeasure} {pm.Material.Name} в брак");
+                                }
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    Console.WriteLine($"⚠️ У заказа №{order.Id} нет связанных материалов");
+                }
+                
                 // Освобождаем линию
                 if (order.ProductionLineId.HasValue)
                 {
@@ -280,7 +394,12 @@ namespace ProductionManager.Controllers
                 order.Status = "Cancelled";
                 _db.WorkOrders.Update(order);
                 await _db.SaveChangesAsync();
-                TempData["Success"] = $"Заказ №{order.Id} отменён";
+                
+                decimal totalWaste = await _db.WasteMaterials
+                    .Where(w => w.WorkOrderId == order.Id)
+                    .SumAsync(w => w.Quantity);
+                    
+                TempData["Success"] = $"Заказ №{order.Id} отменён. Списано в брак: {totalWaste:F2} ед.";
             }
             
             return RedirectToAction(nameof(Index));

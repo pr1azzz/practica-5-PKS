@@ -42,6 +42,10 @@
                 <td>
                     <a asp-action="Edit" asp-route-id="@m.Id" class="btn btn-sm btn-warning">✏️ Редактировать</a>
                     <form asp-action="Restock" method="post" style="display:inline">
+                        <p>
+    <a asp-action="Create" class="btn btn-primary">➕ Добавить материал</a>
+    <a asp-controller="WasteMaterials" asp-action="Index" class="btn btn-warning">⚠️ Отходы и брак</a>
+</p>
                         <input type="hidden" name="id" value="@m.Id" />
                         <input type="number" name="amount" step="10" placeholder="+ кол-во" style="width:90px" required />
                         <button type="submit" class="btn btn-sm btn-success">➕ Пополнить</button>

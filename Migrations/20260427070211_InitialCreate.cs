@@ -47,6 +47,26 @@ namespace ProductionManager.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "WasteMaterials",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    Name = table.Column<string>(type: "text", nullable: false),
+                    Quantity = table.Column<decimal>(type: "numeric(18,2)", precision: 18, scale: 2, nullable: false),
+                    UnitOfMeasure = table.Column<string>(type: "text", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "timestamp without time zone", nullable: false, defaultValueSql: "NOW()"),
+                    OriginalMaterialId = table.Column<int>(type: "integer", nullable: true),
+                    WorkOrderId = table.Column<int>(type: "integer", nullable: true),
+                    Reason = table.Column<string>(type: "text", nullable: false),
+                    ProgressAtCancel = table.Column<int>(type: "integer", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_WasteMaterials", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "ProductMaterials",
                 columns: table => new
                 {
@@ -123,9 +143,19 @@ namespace ProductionManager.Migrations
                 column: "CurrentWorkOrderId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_ProductionLines_Status",
+                table: "ProductionLines",
+                column: "Status");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_ProductMaterials_MaterialId",
                 table: "ProductMaterials",
                 column: "MaterialId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_WasteMaterials_CreatedAt",
+                table: "WasteMaterials",
+                column: "CreatedAt");
 
             migrationBuilder.CreateIndex(
                 name: "IX_WorkOrders_ProductId",
@@ -137,12 +167,18 @@ namespace ProductionManager.Migrations
                 table: "WorkOrders",
                 column: "ProductionLineId");
 
+            migrationBuilder.CreateIndex(
+                name: "IX_WorkOrders_Status",
+                table: "WorkOrders",
+                column: "Status");
+
             migrationBuilder.AddForeignKey(
                 name: "FK_ProductionLines_WorkOrders_CurrentWorkOrderId",
                 table: "ProductionLines",
                 column: "CurrentWorkOrderId",
                 principalTable: "WorkOrders",
-                principalColumn: "Id");
+                principalColumn: "Id",
+                onDelete: ReferentialAction.SetNull);
         }
 
         /// <inheritdoc />
@@ -154,6 +190,9 @@ namespace ProductionManager.Migrations
 
             migrationBuilder.DropTable(
                 name: "ProductMaterials");
+
+            migrationBuilder.DropTable(
+                name: "WasteMaterials");
 
             migrationBuilder.DropTable(
                 name: "Materials");
